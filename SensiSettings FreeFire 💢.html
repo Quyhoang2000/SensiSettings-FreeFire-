@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Auto Sensitivity Generator – Free Fire</title>
+  <style>
+    body {
+      background: linear-gradient(135deg,#071021,#102238);
+      color: #e6f7f2;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      padding: 20px;
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .container {
+      background: rgba(255 255 255 / 0.05);
+      border-radius: 16px;
+      padding: 20px;
+      max-width: 600px;
+      width: 100%;
+      box-shadow: 0 6px 22px rgb(0 0 0 / 0.5);
+    }
+    h1 {
+      color: #00e6d6;
+      font-weight: 700;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+    label {
+      font-weight: 600;
+      display: block;
+      margin-bottom: 6px;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 10px;
+      border-radius: 10px;
+      border: none;
+      background: rgba(255 255 255 / 0.06);
+      color: #e6f7f2;
+      font-size: 14px;
+      margin-bottom: 12px;
+      outline: none;
+      transition: outline-color 0.3s;
+    }
+    input[type="text"]:focus {
+      outline: 2px solid #00e6d6;
+      background: rgba(0,230,214,0.12);
+    }
+    button {
+      width: 100%;
+      background: linear-gradient(90deg, #00e6d6, #00b3ff);
+      color: #00111a;
+      font-weight: 700;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 16px;
+      margin-bottom: 20px;
+      user-select: none;
+      transition: transform 0.15s ease;
+    }
+    button:active {
+      transform: scale(0.98);
+    }
+    .error {
+      color: #ff9b9b;
+      font-weight: 600;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+    .result {
+      background: rgba(0, 0, 0, 0.18);
+      border-radius: 12px;
+      padding: 16px;
+      font-family: monospace;
+      white-space: pre-wrap;
+      user-select: all;
+      color: #cbeee6;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+    .info {
+      margin-bottom: 10px;
+      font-size: 14px;
+      color: #a0ddd9;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Auto Sensitivity Generator – Free Fire</h1>
+    <label for="deviceName">Bạn có thể nhập tên thiết bị (tùy chọn):</label>
+    <input id="deviceName" type="text" placeholder="VD: Samsung Galaxy S21, iPhone 12, Xiaomi Redmi..." autocomplete="off" />
+    <button id="generateBtn">Tạo độ nhạy tự động</button>
+    <div id="errorMsg" class="error"></div>
+    <div id="info" class="info"></div>
+    <div id="resultJson" class="result" style="display:none;"></div>
+  </div>
+
+<script>
+  const generateBtn = document.getElementById('generateBtn');
+  const deviceNameInput = document.getElementById('deviceName');
+  const errorMsg = document.getElementById('errorMsg');
+  const resultJson = document.getElementById('resultJson');
+  const info = document.getElementById('info');
+
+  // Hàm lấy thông tin cơ bản từ userAgent để phát hiện OS, thiết bị, phiên bản OS
+  function detectDevice() {
+    const ua = navigator.userAgent.toLowerCase();
+
+    let OS = "Unknown";
+    let version = "Unknown";
+    let deviceType = "Unknown";
+
+    // Kiểm tra iOS
+    const iosMatch = ua.match(/iphone os ([\d_]+)/);
+    if (iosMatch) {
+      OS = "iOS";
+      version = iosMatch[1].replace(/_/g, ".");
+      deviceType = "iPhone/iPad";
+      return { OS, version, deviceType };
+    }
+
+    // Kiểm tra Android
+    const androidMatch = ua.match(/android ([\d.]+)/);
+    if (androidMatch) {
+      OS = "Android";
+      version = androidMatch[1];
+      deviceType = "Android Device";
+      return { OS, version, deviceType };
+    }
+
+    // Kiểm tra Windows Phone
+    if (ua.indexOf("windows phone") !== -1) {
+      OS = "Windows Phone";
+      version = "Unknown";
+      deviceType = "Windows Phone";
+      return { OS, version, deviceType };
+    }
+
+    // Kiểm tra Mac OS (desktop)
+    if (ua.indexOf("macintosh") !== -1) {
+      OS = "MacOS";
+      version = "Unknown";
+      deviceType = "Mac Computer";
+      return { OS, version, deviceType };
+    }
+
+    // Kiểm tra Windows (desktop)
+    if (ua.indexOf("windows nt") !== -1) {
+      OS = "Windows";
+      version = "Unknown";
+      deviceType = "Windows Computer";
+      return { OS, version, deviceType };
+    }
+
+    return { OS, version, deviceType };
+  }
+
+  // Hàm lấy refresh rate màn hình (Hz) - có thể không chính xác nếu trình duyệt không hỗ trợ
+  function getScreenHz() {
+    if (window.screen && window.screen.frequency) {
+      return window.screen.frequency; // Một số trình duyệt có thuộc tính này
+    }
+    // fallback
+    return 60; // mặc định 60Hz nếu không lấy được
+  }
+
+  // Hàm lấy DPI màn hình
+  function getScreenDPI() {
+    // DPI = Pixel Density
+    // Một cách ước lượng DPI là dựa vào devicePixelRatio * 96 (chuẩn 96dpi của màn hình bình thường)
+    if (window.devicePixelRatio) {
+      return Math.round(window.devicePixelRatio * 96);
+    }
+    return 96; // mặc định DPI chuẩn
+  }
+
+  // Hàm lấy gamut màu (chỉ ước lượng, dựa vào color gamut media query)
+  function getColorGamut() {
+    if (window.matchMedia) {
+      if (window.matchMedia("(color-gamut: p3)").matches) return "P3";
+      if (window.matchMedia("(color-gamut: srgb)").matches) return "sRGB";
+      if (window.matchMedia("(color-gamut: rec2020)").matches) return "Rec.2020";
+    }
+    return "Unknown";
+  }
+
+  // Hàm tạo độ nhạy dựa trên các thông số phát hiện được
+  function generateSensitivityAuto({OS, version, deviceType}, refreshRate, dpi, gamut, deviceNameInputVal) {
+    // powerFactor từ 0.7 đến 1.0, dựa trên OS và DPI
+    // iOS thường dùng DPI cao và màn hình tốt -> powerFactor cao hơn
+    // Android tùy thiết bị -> powerFactor trung bình
+    // Desktop/khác -> powerFactor thấp hơn
+
+    let powerFactor = 0.75;
+
+    if (OS === "iOS") {
+      powerFactor = 0.95 + (dpi / 600) * 0.05; // dpi cao gần 600 -> ~1.0
+    } else if (OS === "Android") {
+      powerFactor = 0.80 + (dpi / 600) * 0.1; // dpi dao động rộng hơn
+    } else {
+      powerFactor = 0.70; // máy tính hoặc thiết bị khác
+    }
+
+    // Nếu user nhập tên thiết bị thì boost nhẹ
+    if (deviceNameInputVal) {
+      powerFactor = Math.min(powerFactor + 0.05, 1.0);
+    }
+
+    // Điều chỉnh powerFactor theo refreshRate
+    if (refreshRate >= 90) powerFactor += 0.05;
+    else if (refreshRate <= 50) powerFactor -= 0.05;
+
+    powerFactor = Math.min(Math.max(powerFactor, 0.7), 1.0);
+
+    // Tạo độ nhạy tương ứng
+    const baseGeneral = 200;
+    const baseOBB = 200;
+    const baseClaw = 200;
+    const baseCamera = 198;
+
+    // Red Dot, 2x, 4x, 8x/ADS giảm dần theo hệ số powerFactor
+    function clamp(v, min, max) {
+      return Math.min(Math.max(v, min), max);
+    }
+
+    let redDot = clamp(Math.round(192 * powerFactor), 100, 200);
+    let twoX = clamp(Math.round(182 * powerFactor), 90, 190);
+    let fourX = clamp(Math.round(155 * powerFactor), 80, 160);
+    let eightX = clamp(Math.round(128 * powerFactor), 70, 130);
+
+    // Camera linh hoạt hơn dựa trên gamut
+    let camera = baseCamera;
+    if (gamut === "P3") {
+      camera = clamp(Math.round(baseCamera * 1.02 * powerFactor), 180, 200);
+    } else if (gamut === "Rec.2020") {
+      camera = clamp(Math.round(baseCamera * 1.01 * powerFactor), 175, 200);
+    } else {
+      camera = clamp(Math.round(baseCamera * powerFactor), 170, 200);
+    }
+
+    return {
+      "General": baseGeneral,
+      "Red Dot": redDot,
+      "2x": twoX,
+      "4x": fourX,
+      "8x/ADS": eightX,
+      "Claw/Gyro": baseClaw,
+      "Camera": camera,
+      "OBB50-51": baseOBB
+    };
+  }
+
+  generateBtn.onclick = () => {
+    errorMsg.textContent = "";
+    resultJson.style.display = "none";
+    info.textContent = "";
+
+    let deviceNameVal = deviceNameInput.value.trim();
+
+    // Lấy info thiết bị tự động
+    const detected = detectDevice();
+    const refreshRate = getScreenHz();
+    const dpi = getScreenDPI();
+    const gamut = getColorGamut();
+
+    // Nếu không nhập tên thiết bị thì hiển thị mặc định 'Unknown device'
+    let deviceDisplayName = deviceNameVal || detected.deviceType || "Unknown device";
+
+    info.textContent = `Phát hiện thiết bị: OS=${detected.OS}, Phiên bản=${detected.version}, Hz=${refreshRate}, DPI=${dpi}, Gamut=${gamut}
+Tên thiết bị: ${deviceDisplayName}`;
+
+    // Tạo cấu hình độ nhạy
+    const sens = generateSensitivityAuto(detected, refreshRate, dpi, gamut, deviceNameVal);
+
+    // Hiển thị JSON
+    resultJson.textContent = JSON.stringify(sens, null, 2);
+    resultJson.style.display = "block";
+  }
+</script>
+
+</body>
+</html>
